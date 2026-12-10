@@ -7,12 +7,12 @@
   <meta name="description" content="Living styleguide of Wrist &amp; Pocket UI, the design system of wristandpocket.dev and WearView." data-i18n-content="meta.description">
   <meta name="robots" content="noindex, follow">
   <meta name="theme-color" content="#0c1016">
-  <link rel="alternate" hreflang="en" href="?lang=en">
-  <link rel="alternate" hreflang="uk" href="?lang=uk">
-  <link rel="alternate" hreflang="pl" href="?lang=pl">
-  <link rel="alternate" hreflang="ru" href="?lang=ru">
-  <link rel="alternate" hreflang="ko" href="?lang=ko">
-  <link rel="alternate" hreflang="x-default" href="?lang=en">
+  <link rel="alternate" hreflang="en" href="https://sivochka.com/wrist-pocket-ui/?lang=en">
+  <link rel="alternate" hreflang="uk" href="https://sivochka.com/wrist-pocket-ui/?lang=uk">
+  <link rel="alternate" hreflang="pl" href="https://sivochka.com/wrist-pocket-ui/?lang=pl">
+  <link rel="alternate" hreflang="ru" href="https://sivochka.com/wrist-pocket-ui/?lang=ru">
+  <link rel="alternate" hreflang="ko" href="https://sivochka.com/wrist-pocket-ui/?lang=ko">
+  <link rel="alternate" hreflang="x-default" href="https://sivochka.com/wrist-pocket-ui/">
   <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="base.css">
   <link rel="stylesheet" href="components.css">
@@ -788,18 +788,35 @@
       return typeof fallback === 'string' ? fallback : key;
     }
 
-    function detectInitialLang() {
-      const param = new URLSearchParams(window.location.search).get('lang');
-      if (param && SUPPORTED_LANGS.includes(param)) return param;
-      try {
-        const stored = localStorage.getItem(STORAGE_KEY);
-        if (stored && SUPPORTED_LANGS.includes(stored)) return stored;
-      } catch { /* ignore storage errors on file:// */ }
-      const nav = (navigator.language || '').toLowerCase().split('-')[0];
-      return SUPPORTED_LANGS.includes(nav) ? nav : 'en';
+    function normalizeLang(raw) {
+      if (typeof raw !== 'string') return '';
+      return raw.trim().toLowerCase().split(/[-_]/)[0];
     }
 
-    function applyLanguage(lang, { syncUrl = true } = {}) {
+    function detectInitialLang() {
+      const param = normalizeLang(new URLSearchParams(window.location.search).get('lang'));
+      if (param && SUPPORTED_LANGS.includes(param)) {
+        return { lang: param, fromParam: true };
+      }
+      try {
+        const stored = normalizeLang(localStorage.getItem(STORAGE_KEY));
+        if (stored && SUPPORTED_LANGS.includes(stored)) {
+          return { lang: stored, fromParam: false };
+        }
+      } catch { /* ignore storage errors on file:// */ }
+      const navList = Array.isArray(navigator.languages) && navigator.languages.length
+        ? navigator.languages
+        : [navigator.language];
+      for (const entry of navList) {
+        const nav = normalizeLang(entry);
+        if (nav && SUPPORTED_LANGS.includes(nav)) {
+          return { lang: nav, fromParam: false };
+        }
+      }
+      return { lang: 'en', fromParam: false };
+    }
+
+    function applyLanguage(lang, { syncUrl = true, persist = true } = {}) {
       currentLang = SUPPORTED_LANGS.includes(lang) ? lang : 'en';
       document.documentElement.lang = currentLang;
 
@@ -831,7 +848,9 @@
         btn.setAttribute('aria-checked', active ? 'true' : 'false');
       });
 
-      try { localStorage.setItem(STORAGE_KEY, currentLang); } catch { /* ignore */ }
+      if (persist) {
+        try { localStorage.setItem(STORAGE_KEY, currentLang); } catch { /* ignore */ }
+      }
       if (syncUrl && window.location.protocol.startsWith('http')) {
         try {
           const url = new URL(window.location.href);
@@ -923,7 +942,8 @@
       }
     });
 
-    applyLanguage(detectInitialLang(), { syncUrl: false });
+    const initial = detectInitialLang();
+    applyLanguage(initial.lang, { syncUrl: false, persist: initial.fromParam });
 
     document.querySelectorAll('[data-toggle]').forEach((btn) => btn.addEventListener('click', () => {
       btn.setAttribute('aria-pressed', btn.getAttribute('aria-pressed') === 'true' ? 'false' : 'true');
